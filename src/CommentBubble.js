@@ -14,8 +14,12 @@
  *
  * While the viewer plays the game it halts at an open bubble, which then shows
  * a "continue" button, in the start position a "Start" button starts playing (setAction).
+ *
+ * New content fades in after a short delay, when the piece has moved (CSS). Before
+ * the viewer goes on, the bubble fades out (fadeOut).
  */
 const GAP = 4 // between the bubble and the square, in px
+const FADE_OUT_TIMEOUT = 500 // in ms, if no animationend comes, like with display: none
 const FILES = "abcdefgh"
 const ICON = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7.5L4 15v-3H3a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm1 3v1.5h8V5zm0 3v1.5h5.5V8z"/></svg>`
 
@@ -125,7 +129,53 @@ export class CommentBubble {
         return !this.element.hidden && !this.collapsed
     }
 
+    /**
+     * Fades the bubble out and hides it, resolves with true when it is gone, with
+     * false when new content or hide() came before. Without an animation (reduced
+     * motion) right away.
+     */
+    fadeOut() {
+        this.cancelFadeOut()
+        if (this.element.hidden) {
+            return Promise.resolve(true)
+        }
+        return new Promise((resolve) => {
+            const done = (gone) => {
+                clearTimeout(this.fadeOutTimer)
+                this.element.removeEventListener("animationend", onEnd)
+                this.fadeOutDone = undefined
+                this.element.classList.remove("fade-out")
+                if (gone) {
+                    this.hide()
+                }
+                resolve(gone)
+            }
+            const onEnd = (event) => {
+                if (event.target === this.element && event.animationName === "pgn-viewer-bubble-out") {
+                    done(true)
+                }
+            }
+            this.fadeOutDone = done
+            this.element.classList.remove("fade-in")
+            this.element.classList.add("fade-out")
+            if (getComputedStyle(this.element).animationName !== "pgn-viewer-bubble-out") {
+                done(true) // no animation
+                return
+            }
+            this.element.addEventListener("animationend", onEnd)
+            this.fadeOutTimer = setTimeout(() => done(true), FADE_OUT_TIMEOUT)
+        })
+    }
+
+    /** Stops a running fadeOut(), its promise resolves with false. */
+    cancelFadeOut() {
+        if (this.fadeOutDone) {
+            this.fadeOutDone(false)
+        }
+    }
+
     fill(content) {
+        this.cancelFadeOut()
         this.actionButton = undefined // replaced with the content
         this.element.classList.toggle("intro", this.intro)
         // a click opens or closes the bubble only for one move
@@ -137,6 +187,10 @@ export class CommentBubble {
             this.text.replaceChildren(content)
         }
         this.element.hidden = false
+        // fade in again, also when the bubble was visible before
+        this.element.classList.remove("fade-in")
+        void this.element.offsetWidth
+        this.element.classList.add("fade-in")
         this.text.scrollTop = 0
         this.position()
     }
@@ -172,6 +226,7 @@ export class CommentBubble {
     }
 
     hide() {
+        this.cancelFadeOut()
         this.setAction(undefined)
         this.square = undefined
         this.intro = false
@@ -309,6 +364,7 @@ export class CommentBubble {
     }
 
     destroy() {
+        this.cancelFadeOut()
         if (this.resizeObserver) {
             this.resizeObserver.disconnect()
         }

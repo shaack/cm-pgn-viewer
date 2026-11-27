@@ -16,6 +16,8 @@ import {CommentBubble, commentText, moveCommentText, moveStartingCommentText} fr
 
 import {MOVE_MARKER_TYPE, MOVE_CAPTURE_MARKER_TYPE, moveQuality} from "./MoveQuality.js"
 
+const PAUSE_AFTER_FADE_OUT = 500 // in ms, between the bubble going and the next move
+
 // 16x16 icons, filled with currentColor, so the viewer needs no icon font
 export const ICONS = {
     play: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5 14 8 4 13.5z"/></svg>`,
@@ -265,22 +267,42 @@ export class PgnViewer {
             return
         }
         if (this.halted) {
-            // like "continue" in the bubble: the next move right away
+            // like "continue" in the bubble: the bubble fades out, then the next move
             this.halted = false
             this.playing = true
             this._updateControls()
-            this._autoplayStep()
+            this._afterFadeOut(() => this._autoplayStep())
             return
         }
+        this.playing = true // before going to the start, so the intro is not shown
         if (!this._nextMove()) {
             this.goToMove(undefined) // at the end, play from the start
         }
-        this.playing = true
-        if (!this.currentMove) {
-            this._updateBubble() // without "Start", the bubble goes when there is no comment of the game
-        }
-        this._scheduleAutoplay()
         this._updateControls()
+        if (!this.currentMove) {
+            // the intro fades out and stays away until the first move
+            this._afterFadeOut(() => this._autoplayStep())
+        } else {
+            this._scheduleAutoplay()
+        }
+    }
+
+    /**
+     * `next` a pause after the open bubble has faded out, not if playing stopped
+     * meanwhile. The pause is the autoplay timer, stop() clears it.
+     */
+    _afterFadeOut(next) {
+        if (!this.bubble) {
+            next()
+            return
+        }
+        this.bubble.setAction(undefined)
+        this.bubble.fadeOut().then((gone) => {
+            if (gone && this.playing) {
+                clearTimeout(this.autoplayTimer)
+                this.autoplayTimer = setTimeout(next, PAUSE_AFTER_FADE_OUT)
+            }
+        })
     }
 
     stop() {
@@ -290,6 +312,7 @@ export class PgnViewer {
             this.playing = false
             this.halted = false
             if (this.bubble) {
+                this.bubble.cancelFadeOut() // stays where playing stopped
                 this.bubble.setAction(undefined)
             }
             if (!this.currentMove) {
@@ -651,7 +674,9 @@ export class PgnViewer {
         const gameComment = commentText(this.pgn && this.pgn.history.gameComment)
         // in the start position a "Start →" button starts playing, also without a comment
         const canStart = !this.currentMove && !this.playing && !!this._nextMove()
-        if (!this.commentBubbles || (!this.currentMove && !gameComment && !canStart)) {
+        // while playing from the start position the intro is read, it goes until the first move
+        const introHidden = this.playing || (!gameComment && !canStart)
+        if (!this.commentBubbles || (!this.currentMove && introHidden)) {
             if (this.bubble) {
                 this.bubble.hide()
             }

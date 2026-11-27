@@ -14,6 +14,16 @@ function createViewer(pgn, props = {}) {
     return new PgnViewer(container, {pgn, assetsUrl, ...props})
 }
 
+/** Longer than the fade-out of a comment bubble. */
+function afterFadeOut() {
+    return new Promise(resolve => setTimeout(resolve, 400))
+}
+
+/** Longer than the fade-out of a comment bubble and the pause after it. */
+function afterFadeOutAndPause() {
+    return new Promise(resolve => setTimeout(resolve, 1000))
+}
+
 function clickSquare(viewer, square) {
     const view = viewer.board.view
     const rect = viewer.elements.board.getBoundingClientRect()
@@ -241,7 +251,7 @@ describe("PgnViewer", () => {
         comma.destroy()
     })
 
-    it("should show the comment of the game in the start position", () => {
+    it("should show the comment of the game in the start position", async () => {
         const viewer = createViewer(`{A famous game.} 1. e4 {Best} e5 *`)
         assert.false(viewer.bubble.element.hidden)
         assert.true(viewer.bubble.element.classList.contains("intro"))
@@ -254,21 +264,32 @@ describe("PgnViewer", () => {
         viewer.first()
         assert.equal(viewer.bubble.text.textContent, "A famous game.Start →")
         viewer.play()
-        assert.equal(viewer.bubble.text.textContent, "A famous game.") // the comment stays, the button goes
+        assert.true(viewer.bubble.element.classList.contains("fade-out"))
+        await afterFadeOut()
+        assert.true(viewer.bubble.element.hidden) // read, the intro goes until the first move
         viewer.stop()
+        assert.equal(viewer.bubble.text.textContent, "A famous game.Start →") // back again
         viewer.destroy()
     })
 
-    it("should start playing with the Start button in the start position, also without a comment", () => {
+    it("should start playing with the Start button in the start position, also without a comment", async () => {
         const viewer = createViewer(`1. e4 {Best} *`, {bubbleExpanded: false, autoplayInterval: 100000})
         assert.false(viewer.bubble.element.hidden)
         assert.false(viewer.bubble.collapsed) // only the button, always big
         viewer.bubble.element.querySelector(".pgn-viewer-bubble-action").click()
         assert.true(viewer.playing)
+        assert.equal(viewer.autoplayTimer, undefined) // the first move only when the intro is gone
+        await afterFadeOut()
         assert.true(viewer.bubble.element.hidden) // no empty box left without a comment
+        assert.equal(viewer.currentMove, undefined) // a pause before the first move
         assert.equal(viewer.bubble.element.querySelector(".pgn-viewer-bubble-action"), null)
         viewer.stop()
         assert.equal(viewer.bubble.text.textContent, "Start →") // back again
+        await afterFadeOutAndPause()
+        assert.equal(viewer.currentMove, undefined) // stopped in the pause, no move
+        viewer.bubble.element.querySelector(".pgn-viewer-bubble-action").click()
+        await afterFadeOutAndPause()
+        assert.equal(viewer.currentMove.san, "e4") // the first move after the pause
         viewer.destroy()
         const empty = createViewer(`[Event "No moves"]\n\n*`)
         assert.equal(empty.bubble, undefined) // nothing to play, no Start
@@ -291,7 +312,7 @@ describe("PgnViewer", () => {
         viewer.destroy()
     })
 
-    it("should halt playing at an open bubble until continue is clicked", () => {
+    it("should halt playing at an open bubble until continue is clicked", async () => {
         const viewer = createViewer(`1. e4 {Best by test} e5 2. Nf3 *`, {autoplayInterval: 100000})
         viewer.play()
         clearTimeout(viewer.autoplayTimer) // the steps by hand, not by the timer
@@ -304,6 +325,10 @@ describe("PgnViewer", () => {
         const button = viewer.bubble.element.querySelector(".pgn-viewer-bubble-action")
         assert.equal(button.textContent, "continue →")
         button.click()
+        assert.equal(viewer.currentMove.san, "e4") // the bubble fades out first
+        await afterFadeOut()
+        assert.equal(viewer.currentMove.san, "e4") // then a pause
+        await afterFadeOutAndPause()
         assert.equal(viewer.currentMove.san, "e5")
         assert.true(viewer.playing)
         assert.false(viewer.bubble.collapsed) // the click did not toggle the bubble
@@ -316,9 +341,22 @@ describe("PgnViewer", () => {
         clearTimeout(second.autoplayTimer)
         second._autoplayStep()
         second.elements.controls.querySelector(`[data-action="play"]`).click()
+        await afterFadeOutAndPause()
         assert.equal(second.currentMove.san, "e5")
         assert.true(second.playing)
         second.destroy()
+        // stopping while the bubble fades out: no move, the bubble stays
+        const third = createViewer(`1. e4 {Best by test} e5 2. Nf3 *`, {autoplayInterval: 100000})
+        third.play()
+        clearTimeout(third.autoplayTimer)
+        third._autoplayStep()
+        third.play()
+        third.stop()
+        await afterFadeOut()
+        assert.equal(third.currentMove.san, "e4")
+        assert.false(third.bubble.element.hidden)
+        assert.false(third.bubble.element.classList.contains("fade-out"))
+        third.destroy()
     })
 
     it("should switch between big and small bubbles with the button next to Show PGN", () => {
