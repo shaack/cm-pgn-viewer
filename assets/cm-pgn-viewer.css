@@ -106,6 +106,8 @@
         --pgn-viewer-nag-mistake: #f39a52;
         --pgn-viewer-nag-blunder: #f26a6a;
         --pgn-viewer-marker-blunder: #b3261e;
+        --pgn-viewer-marker-brilliant: #0e5a1f;
+        --pgn-viewer-marker-good: #2a5517;
         --pgn-viewer-white-icon-solid: inline;
         --pgn-viewer-white-icon-regular: none;
         --pgn-viewer-black-icon-solid: none;
@@ -144,6 +146,8 @@
     --pgn-viewer-nag-mistake: #f39a52;
     --pgn-viewer-nag-blunder: #f26a6a;
     --pgn-viewer-marker-blunder: #b3261e;
+    --pgn-viewer-marker-brilliant: #0e5a1f;
+    --pgn-viewer-marker-good: #2a5517;
     --pgn-viewer-white-icon-solid: inline;
     --pgn-viewer-white-icon-regular: none;
     --pgn-viewer-black-icon-solid: none;
